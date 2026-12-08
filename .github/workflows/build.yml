@@ -51,7 +51,8 @@ jobs:
           name: VoiceJournal
           path: VoiceJournal.apk
       - name: Publish as the "latest" release
-        if: github.event_name != 'pull_request'
+        # Only main publishes. Builds started by hand on other branches are just checks.
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
