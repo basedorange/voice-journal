@@ -6,7 +6,7 @@ import com.google.mlkit.genai.prompt.Generation
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Suggests up to 3 tags for an entry. Uses Gemini Nano on the phone when it's ready
+ * Suggests up to 3 tags (up to 5 for a long entry) for an entry. Uses Gemini Nano on the phone when it's ready
  * (Google doesn't offer it on every Pixel; the 10a isn't supported), else a scored
  * keyword match against the person's own tags and a built-in list of journal topics.
  *
@@ -23,7 +23,7 @@ object TagSuggester {
             .mapNotNull(Repository::normalizeTag)
             .filter { it !in alreadyOnEntry }
             .distinct()
-            .take(3)
+            .take(5)
     }
 
     /** A topic and the words that point to it. Strong words are unambiguous; weak ones aren't. */
@@ -33,70 +33,73 @@ object TagSuggester {
     private const val WEAK = 1
 
     /**
-     * Built-in topics. A word also matches its common endings ("stress" catches
+     * Built-in topics, most significant first: when an entry touches more topics than
+     * fit, the ones higher in this list win. A word also matches its common endings ("stress" catches
      * "stressed", "stressful"); one ending in "~" matches any word starting with it
      * ("frustrat~" catches "frustrating"). Multi-word phrases match as written.
      */
     private val topics = listOf(
+        Topic("relationship",
+            strong = listOf("girlfriend", "boyfriend", "wife", "husband", "fiance", "fiancé", "fiancee", "dating",
+                "date night", "marriage", "breakup", "break up", "broke up", "breaking up", "relationship", "compatible",
+                "compatibility", "my ex", "dating app", "situationship"),
+            weak = listOf("partner", "romantic", "anniversary", "ex", "love life")),
+        Topic("mental health",
+            strong = listOf("therapy", "therapist", "counselling", "counseling", "counsellor", "counselor", "depress~",
+                "mental health", "psychiatrist", "psychologist"),
+            weak = listOf("session")),
         Topic("work",
             strong = listOf("job", "boss", "office", "coworker", "co-worker", "colleague", "deadline", "career", "client",
-                "workplace", "at work", "my manager", "promotion", "payroll", "work day", "workday"),
-            weak = listOf("work", "meeting", "project", "shift", "email")),
+                "workplace", "at work", "my manager", "promotion", "payroll", "work day", "workday", "jobs", "job search",
+                "job hunt~", "interview", "applied to", "applying to", "application", "recruiter", "hiring", "resume",
+                "cover letter", "job offer", "linkedin"),
+            weak = listOf("work", "meeting", "project", "shift", "email", "role", "position", "salary", "company")),
         Topic("family",
             strong = listOf("family", "families", "mum", "mom", "dad", "mother", "father", "parents", "brother", "sister",
                 "grandma", "grandpa", "grandmother", "grandfather", "nan", "aunt", "uncle", "cousin", "nephew", "niece",
                 "my son", "my daughter", "in-law~"),
             weak = listOf("kids", "child", "children", "son", "daughter")),
-        Topic("relationship",
-            strong = listOf("girlfriend", "boyfriend", "wife", "husband", "fiance", "fiancé", "fiancee", "dating",
-                "date night", "marriage", "breakup", "break up", "broke up", "relationship"),
-            weak = listOf("partner", "romantic", "anniversary")),
-        Topic("friends",
-            strong = listOf("friend", "friendship", "hang out", "hung out", "hanging out", "catch up with", "caught up with", "mates"),
-            weak = listOf("party", "parties")),
         Topic("health",
             strong = listOf("doctor", "sick", "illness", "headache", "migraine", "injury", "injured", "medication", "meds",
                 "hospital", "symptom", "flu", "fever", "surgery", "physio", "dentist", "covid"),
             weak = listOf("pain", "appointment", "health", "nausea")),
-        Topic("sleep",
-            strong = listOf("sleep", "slept", "insomnia", "nap", "napped", "napping", "nightmare"),
-            weak = listOf("tired", "exhausted", "woke up", "bed", "bedtime")),
-        Topic("exercise",
-            strong = listOf("gym", "workout", "exercise", "exercising", "yoga", "swim~", "hike", "hiking", "cycling",
-                "jog~", "pilates", "went for a run", "went running", "went for a walk", "personal trainer", "weights"),
-            weak = listOf("run", "running", "ran", "walk", "training", "bike", "working out", "stretch")),
-        Topic("food",
-            strong = listOf("dinner", "lunch", "breakfast", "brunch", "restaurant", "cooked", "cooking", "recipe", "meal"),
-            weak = listOf("ate", "eating", "food", "coffee", "snack", "takeaway", "takeout")),
-        Topic("money",
-            strong = listOf("money", "rent", "budget", "debt", "savings", "salary", "bills", "paycheck", "mortgage",
-                "bank account", "afford", "credit card"),
-            weak = listOf("pay", "paid", "spent", "spend", "bought", "cost", "expensive", "bank")),
-        Topic("stress",
-            strong = listOf("stress", "overwhelm~", "burnout", "burnt out", "burned out"),
-            weak = listOf("pressure", "frustrat~", "too much")),
         Topic("anxiety",
             strong = listOf("anxious", "anxiety", "panic attack", "nervous"),
             weak = listOf("worry", "worried", "worrying", "scared", "fear", "panic", "on edge")),
-        Topic("gratitude",
-            strong = listOf("grateful", "thankful", "gratitude", "blessed"),
-            weak = listOf("appreciate", "lucky")),
-        Topic("mental health",
-            strong = listOf("therapy", "therapist", "counselling", "counseling", "counsellor", "counselor", "depress~",
-                "mental health", "psychiatrist", "psychologist")),
+        Topic("stress",
+            strong = listOf("stress", "overwhelm~", "burnout", "burnt out", "burned out"),
+            weak = listOf("pressure", "frustrat~", "too much")),
+        Topic("sleep",
+            strong = listOf("sleep", "slept", "sleeping", "asleep", "insomnia", "nap", "napped", "napping", "nightmare"),
+            weak = listOf("tired", "exhausted", "woke up", "bed", "bedtime")),
+        Topic("friends",
+            strong = listOf("friend", "friendship", "hang out", "hung out", "hanging out", "catch up with", "caught up with", "mates"),
+            weak = listOf("party", "parties")),
         Topic("study",
             strong = listOf("exam", "lecture", "university", "homework", "assignment", "studying", "studied", "semester",
                 "professor", "tutor", "revision", "essay", "dissertation"),
             weak = listOf("study", "class", "school", "course", "uni", "college")),
+        Topic("money",
+            strong = listOf("money", "rent", "budget", "debt", "savings", "salary", "bills", "paycheck", "mortgage",
+                "bank account", "afford", "credit card"),
+            weak = listOf("pay", "paid", "spent", "spend", "bought", "cost", "expensive", "bank")),
         Topic("travel",
             strong = listOf("travel~", "trip", "flight", "vacation", "holiday", "airport", "hotel", "road trip", "passport", "abroad"),
-            weak = listOf("beach", "tourist", "sightseeing")),
+            weak = listOf("beach", "tourist", "sightseeing", "visit", "visited", "drove up", "went up", "going up")),
+        Topic("exercise",
+            strong = listOf("gym", "workout", "exercise", "exercising", "yoga", "swim~", "cycling",
+                "jog~", "pilates", "went for a run", "went running", "personal trainer", "weights"),
+            weak = listOf("run", "running", "ran", "walk", "training", "bike", "working out", "stretch")),
+        Topic("outdoors",
+            strong = listOf("went for a walk", "went on a walk", "go for a walk", "hike", "hiking", "nature", "trail",
+                "meadow~", "woods", "forest", "lake", "mountain", "camping"),
+            weak = listOf("walk", "walked", "park", "outside", "sunshine", "fresh air", "garden")),
+        Topic("food",
+            strong = listOf("dinner", "lunch", "breakfast", "brunch", "restaurant", "cooked", "cooking", "recipe", "meal", "baked", "baking"),
+            weak = listOf("ate", "eating", "food", "coffee", "snack", "takeaway", "takeout", "soup", "pasta", "salad")),
         Topic("home",
             strong = listOf("chores", "landlord", "apartment", "moving house", "housework", "laundry", "vacuum~", "renovat~"),
             weak = listOf("house", "clean~", "garden", "tidy", "tidied", "dishes")),
-        Topic("goals",
-            strong = listOf("goal", "resolution", "habit"),
-            weak = listOf("plan", "progress", "motivat~", "achieve", "focus")),
         Topic("creativity",
             strong = listOf("guitar", "piano", "painting", "drawing", "artwork", "songwriting", "sketch~", "poem", "poetry",
                 "my novel", "my art", "photography"),
@@ -104,6 +107,12 @@ object TagSuggester {
         Topic("pets",
             strong = listOf("dog", "cat", "puppy", "kitten", "my pet"),
             weak = listOf("vet", "pet", "walked the")),
+        Topic("goals",
+            strong = listOf("goal", "resolution", "habit"),
+            weak = listOf("plan", "progress", "motivat~", "achieve", "focus")),
+        Topic("gratitude",
+            strong = listOf("grateful", "thankful", "gratitude", "blessed"),
+            weak = listOf("appreciate", "lucky")),
         Topic("weekend",
             strong = listOf("weekend"),
             weak = listOf("saturday", "sunday")),
@@ -129,10 +138,16 @@ object TagSuggester {
         text.lowercase().replace('\u2019', '\'').replace(idioms, " ")
 
     /**
-     * The evidence a tag needs: one unambiguous word in a short entry, more in a long
-     * one, so a passing mention in a long ramble doesn't become a tag.
+     * The evidence a tag needs: one unambiguous word, or several loose ones. This stays
+     * the same for long entries, because a long entry usually covers several real topics.
      */
-    private fun threshold(words: Int): Int = STRONG + (words / 150) * 2
+    private const val NEED = STRONG
+
+    private fun maxTags(words: Int): Int = when {
+        words > 300 -> 5
+        words > 150 -> 4
+        else -> 3
+    }
 
     /** Scored keyword suggestions, best first, only those with enough evidence. */
     fun matchKeywords(text: String, existing: List<String>): List<String> {
@@ -152,14 +167,13 @@ object TagSuggester {
             val n = Regex("\\b" + Regex.escape(tag) + "(s|es)?\\b").findAll(lower).count()
             if (n > 0) scores[tag] = maxOf(scores[tag] ?: 0, n * STRONG)
         }
-        val need = threshold(words)
-        val passing = scores.filter { it.value >= need }
-        val top = passing.values.maxOrNull() ?: return emptyList()
-        // Drop topics far weaker than the main one; they're usually passing mentions.
-        return passing.filter { it.value * 3 >= top }
-            .entries.sortedByDescending { it.value }
-            .map { it.key }
-            .take(3)
+        // Every topic that passes is really there, so rank by significance rather than
+        // by how often it's mentioned: the person's own tags first, then the topic order.
+        // A long entry covers more ground, so it can carry more tags.
+        val rank = (existing.filter { it !in builtIn } + topics.map { it.tag }).withIndex().associate { it.value to it.index }
+        return scores.filter { it.value >= NEED }.keys
+            .sortedBy { rank[it] ?: Int.MAX_VALUE }
+            .take(maxTags(words))
     }
 
     private suspend fun askNano(text: String, existing: List<String>): List<String> {
