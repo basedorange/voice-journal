@@ -71,7 +71,7 @@ val BodyPlaces = listOf("Jaw", "Chest", "Shoulders", "Stomach", "Head", "None")
 fun intensityColor(i: Int): Color = lerp(Color(0xFF8FB8AE), Color(0xFFE0603F), i / 10f)
 
 /**
- * The quick check-in. Step one is the feeling wheel (or a typed word); step two
+ * The quick check-in. Step one is the feelings picker (or a typed word); step two
  * is body, intensity and optional context on one screen, then Save.
  */
 @Composable
@@ -94,7 +94,7 @@ fun CheckInScreen(app: JournalApp, promptId: Long?, onDone: () -> Unit) {
     LaunchedEffect(promptId) { if (promptId != null) skips = CheckIns.skipsToday(context) }
 
     val feeling = typed ?: path?.lastOrNull()
-    // Back from step two returns to the wheel.
+    // Back from step two returns to the picker.
     BackHandler(enabled = feeling != null) { path = null; typed = null }
 
     fun useTyped() {
@@ -163,7 +163,7 @@ fun CheckInScreen(app: JournalApp, promptId: Long?, onDone: () -> Unit) {
                             Pill("Type a word instead", selected = false, onClick = { typing = true }, leading = Icons.Outlined.Keyboard)
                         }
                     }
-                    FeelingWheelPicker(Modifier.fillMaxWidth().weight(1f)) { core, middle, outer ->
+                    FeelingPicker(Modifier.fillMaxWidth().weight(1f)) { core, middle, outer ->
                         path = arrayListOf(core).apply { middle?.let(::add); outer?.let(::add) }
                         typed = null
                     }
