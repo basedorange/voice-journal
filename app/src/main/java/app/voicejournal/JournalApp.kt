@@ -44,6 +44,12 @@ class JournalApp : Application() {
      */
     val checkInRequest = MutableStateFlow<CheckInRequest?>(null)
 
+    /** The widget or Record shortcut asked to start recording. The UI clears it once handled. */
+    val recordRequest = MutableStateFlow(false)
+
+    /** The weekly-review notification asked to open that week (its Monday). */
+    val reviewRequest = MutableStateFlow<java.time.LocalDate?>(null)
+
     /**
      * App-lock state for this run of the app. Deliberately not saved anywhere:
      * a fresh process always starts locked when the lock is on.
@@ -67,6 +73,7 @@ class JournalApp : Application() {
         recorder = Recorder(this, scope)
         // Re-arm the daily reminder in case the alarm was lost (e.g. force-stop).
         app.voicejournal.reminder.Reminder.sync(this)
+        app.voicejournal.review.WeeklyReview.sync(this)
         scope.launch { app.voicejournal.checkin.CheckIns.sync(this@JournalApp) }
         // Resume transcriptions interrupted by the app closing.
         val startedAt = System.currentTimeMillis()

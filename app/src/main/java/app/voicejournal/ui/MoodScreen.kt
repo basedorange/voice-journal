@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,7 +57,7 @@ import java.util.Locale
 private const val WEEKS = 15
 
 @Composable
-fun MoodScreen(app: JournalApp, onBack: () -> Unit) {
+fun MoodScreen(app: JournalApp, onBack: () -> Unit, onReview: () -> Unit) {
     val daily by app.repo.dailyMood.collectAsStateWithLifecycle(initialValue = emptyList())
     val byDay = remember(daily) { daily.associate { LocalDate.parse(it.day) to it.mood } }
     val today = LocalDate.now()
@@ -66,7 +67,10 @@ fun MoodScreen(app: JournalApp, onBack: () -> Unit) {
 
     JournalBackground {
       Column(Modifier.fillMaxSize()) {
-        BackHeader(onBack = onBack, title = "Mood over time")
+        BackHeader(onBack = onBack, title = "Mood over time") {
+            Pill("Week", selected = false, onClick = onReview,
+                leading = Icons.Outlined.DateRange)
+        }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),

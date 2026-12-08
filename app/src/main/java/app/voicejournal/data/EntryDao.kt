@@ -36,6 +36,9 @@ interface EntryDao {
     @Query("SELECT COUNT(*) FROM entries WHERE createdAt >= :since")
     suspend fun countSince(since: Long): Int
 
+    @Query("SELECT * FROM entries WHERE createdAt >= :from AND createdAt < :to ORDER BY createdAt")
+    suspend fun between(from: Long, to: Long): List<Entry>
+
     @Insert
     suspend fun insert(entry: Entry): Long
 

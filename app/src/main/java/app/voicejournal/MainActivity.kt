@@ -14,6 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.lock.AppLock
+import app.voicejournal.review.WeeklyReview
+import app.voicejournal.widget.QuickWidget
+import java.time.LocalDate
 import app.voicejournal.ui.JournalRoot
 import app.voicejournal.ui.JournalTheme
 import app.voicejournal.ui.LockScreen
@@ -57,7 +60,23 @@ class MainActivity : FragmentActivity() {
 
     /** A check-in notification or the "Check in" shortcut opens the check-in form. */
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action != CheckIns.ACTION_CHECK_IN) return
+        if (intent == null) return
+        // The widget's Record button, the Record shortcut, or the weekly-review notification.
+        // Each is handled once: rotating the screen must not repeat it.
+        when (intent.action) {
+            QuickWidget.ACTION_RECORD -> {
+                app.recordRequest.value = true
+                intent.action = Intent.ACTION_MAIN
+                return
+            }
+            WeeklyReview.ACTION_OPEN -> {
+                val week = intent.getLongExtra(WeeklyReview.EXTRA_WEEK, WeeklyReview.defaultWeek().toEpochDay())
+                app.reviewRequest.value = LocalDate.ofEpochDay(week)
+                intent.action = Intent.ACTION_MAIN
+                return
+            }
+        }
+        if (intent.action != CheckIns.ACTION_CHECK_IN) return
         val prompt = intent.getLongExtra(CheckIns.EXTRA_PROMPT, -1L).takeIf { it > 0 }
         app.checkInRequest.value = CheckInRequest(prompt)
         // Handled once: rotating the screen must not open the form again.

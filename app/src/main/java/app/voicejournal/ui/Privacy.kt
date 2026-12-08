@@ -172,7 +172,7 @@ fun PrivacyAndReminderPanel(app: JournalApp) {
 }
 
 @Composable
-private fun ToggleRow(
+fun ToggleRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
