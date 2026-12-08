@@ -50,6 +50,9 @@ class JournalApp : Application() {
     /** The weekly-review notification asked to open that week (its Monday). */
     val reviewRequest = MutableStateFlow<java.time.LocalDate?>(null)
 
+    /** The update notification asked to open Settings. */
+    val settingsRequest = MutableStateFlow(false)
+
     /**
      * App-lock state for this run of the app. Deliberately not saved anywhere:
      * a fresh process always starts locked when the lock is on.
@@ -74,6 +77,7 @@ class JournalApp : Application() {
         // Re-arm the daily reminder in case the alarm was lost (e.g. force-stop).
         app.voicejournal.reminder.Reminder.sync(this)
         app.voicejournal.review.WeeklyReview.sync(this)
+        app.voicejournal.update.UpdateNotifier.sync(this)
         scope.launch { app.voicejournal.checkin.CheckIns.sync(this@JournalApp) }
         // Resume transcriptions interrupted by the app closing.
         val startedAt = System.currentTimeMillis()

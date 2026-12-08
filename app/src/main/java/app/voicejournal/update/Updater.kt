@@ -45,6 +45,15 @@ object Updater {
     suspend fun check() {
         _state.value = UpdateState.Checking
         _state.value = try {
+            val (build, url) = latest()
+            if (build > currentBuild) UpdateState.Available(build, url) else UpdateState.UpToDate
+        } catch (t: Throwable) {
+            UpdateState.Failed("Couldn't check for updates. ${t.message ?: ""}".trim())
+        }
+    }
+
+    /** The newest released build number and its APK link. Throws if GitHub can't be read. */
+    suspend fun latest(): Pair<Int, String> =
             withContext(Dispatchers.IO) {
                 val conn = (URL(API).openConnection() as HttpURLConnection).apply {
                     setRequestProperty("Accept", "application/vnd.github+json")
@@ -60,13 +69,17 @@ object Updater {
                     val url = (0 until assets.length()).map { assets.getJSONObject(it) }
                         .firstOrNull { it.getString("name").endsWith(".apk") }
                         ?.getString("browser_download_url") ?: error("The release has no APK")
-                    if (build > currentBuild) UpdateState.Available(build, url) else UpdateState.UpToDate
+                    build to url
                 } finally {
                     conn.disconnect()
                 }
             }
-        } catch (t: Throwable) {
-            UpdateState.Failed("Couldn't check for updates. ${t.message ?: ""}".trim())
+
+    /** A background check found [build]: show it in Settings without another request. */
+    fun offer(build: Int, url: String) {
+        val s = _state.value
+        if (s is UpdateState.Idle || s is UpdateState.UpToDate || s is UpdateState.Failed) {
+            _state.value = UpdateState.Available(build, url)
         }
     }
 

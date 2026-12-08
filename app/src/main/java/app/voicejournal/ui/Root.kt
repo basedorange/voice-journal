@@ -113,6 +113,14 @@ fun JournalRoot(app: JournalApp, stack: SnapshotStateList<Screen>) {
         push(Screen.WeeklyReview(monday.toEpochDay()))
     }
 
+    // The update notification was tapped: open Settings, where Updates is.
+    val settingsAsked by app.settingsRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(settingsAsked) {
+        if (!settingsAsked) return@LaunchedEffect
+        app.settingsRequest.value = false
+        if (stack.last() != Screen.Settings) push(Screen.Settings)
+    }
+
     val context = LocalContext.current
     val activity = context as? Activity
     val permissions = rememberLauncherForActivityResult(
