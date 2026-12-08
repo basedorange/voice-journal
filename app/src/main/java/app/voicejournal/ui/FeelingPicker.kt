@@ -52,7 +52,7 @@ private data class Sel(val core: Int? = null, val middle: Int? = null, val outer
  * bars sit at the bottom for thumb reach; each child column is a block centred
  * on its parent bar, kept on screen.
  */
-private class CascadeGeom(w: Float, h: Float, d: Density) {
+private class CascadeGeom(private val w: Float, h: Float, d: Density, val mirror: Boolean) {
     private val gap = with(d) { 10.dp.toPx() }
     private val maxBar = with(d) { 60.dp.toPx() }
     val pad = with(d) { 3.dp.toPx() }
@@ -83,15 +83,23 @@ private class CascadeGeom(w: Float, h: Float, d: Density) {
         return block(2, middleTops(c)[m] + barHeight(n) / 2)
     }
 
+    /** Mirrored for right-handed use: core column on the right, columns opening leftward. */
     fun rect(col: Int, topY: Float, height: Float) =
-        Rect(Offset(colLeft[col], topY + pad), Size(colRight[col] - colLeft[col], height - 2 * pad))
+        Rect(Offset(if (mirror) w - colRight[col] else colLeft[col], topY + pad), Size(colRight[col] - colLeft[col], height - 2 * pad))
+
+    /** The edge of a column that faces the column before it. */
+    fun nearEdge(col: Int) = if (mirror) w - colLeft[col] else colLeft[col]
+
+    /** Finger x in unmirrored terms. */
+    fun logicalX(x: Float) = if (mirror) w - x else x
 }
 
 private fun nearest(tops: List<Float>, height: Float, y: Float) =
     tops.indices.minBy { kotlin.math.abs(tops[it] + height / 2 - y) }
 
 /** Follows the finger. The column under it decides the level; inner choices hold while the finger moves right. */
-private fun CascadeGeom.select(p: Offset, s: Sel): Sel {
+private fun CascadeGeom.select(raw: Offset, s: Sel): Sel {
+    val p = Offset(logicalX(raw.x), raw.y)
     // Well above the menu: cancel.
     if (p.y < top - barH && p.x < x1) return Sel()
     return when {
@@ -124,6 +132,7 @@ private fun Sel.names(): List<String> {
 @Composable
 fun FeelingPicker(
     modifier: Modifier = Modifier,
+    rightHanded: Boolean = true,
     onPicked: (core: String, middle: String?, outer: String?) -> Unit,
 ) {
     var sel by remember { mutableStateOf(Sel()) }
@@ -139,7 +148,7 @@ fun FeelingPicker(
             when {
                 names.isNotEmpty() -> names.joinToString("  ›  ")
                 dragging -> "Slide up off the list to cancel"
-                else -> "Press a feeling, slide right for more. Lift to choose."
+                else -> "Press a feeling, slide ${if (rightHanded) "left" else "right"} for more. Lift to choose."
             },
             style = if (names.isNotEmpty()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium,
             color = if (names.isNotEmpty()) c.primary else c.onSurfaceVariant,
@@ -147,9 +156,9 @@ fun FeelingPicker(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         )
         Canvas(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).pointerInput(Unit) {
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).pointerInput(rightHanded) {
                 awaitEachGesture {
-                    val geom = CascadeGeom(size.width.toFloat(), size.height.toFloat(), this)
+                    val geom = CascadeGeom(size.width.toFloat(), size.height.toFloat(), this, rightHanded)
                     val down = awaitFirstDown()
                     down.consume()
                     dragging = true
@@ -177,7 +186,7 @@ fun FeelingPicker(
                 }
             }
         ) {
-            val g = CascadeGeom(size.width, size.height, this)
+            val g = CascadeGeom(size.width, size.height, this, rightHanded)
             val s = sel
             fun fill(core: Int, level: Int): Color {
                 val base = Color(FeelingWheel.colors.getValue(FeelingWheel.core[core].name))
@@ -190,15 +199,16 @@ fun FeelingPicker(
             fun bar(r: Rect, color: Color, text: String, bold: Boolean, dim: Boolean, chosen: Boolean) {
                 drawRoundRect(color.copy(alpha = if (dim) 0.4f else 1f), r.topLeft, r.size, radius)
                 if (chosen) drawRoundRect(c.primary, r.topLeft, r.size, radius, style = ring)
-                label(measurer, text, r, bold, dim)
+                label(measurer, text, r, bold, dim, alignEnd = g.mirror)
             }
             /** A soft wedge from the chosen bar to the column it opened: the "- =" fan. */
-            fun link(from: Rect, toLeft: Float, toTop: Float, toBottom: Float, color: Color) {
+            fun link(from: Rect, toEdge: Float, toTop: Float, toBottom: Float, color: Color) {
+                val fromEdge = if (g.mirror) from.left else from.right
                 val p = Path().apply {
-                    moveTo(from.right, from.top + 6.dp.toPx())
-                    lineTo(toLeft, toTop)
-                    lineTo(toLeft, toBottom)
-                    lineTo(from.right, from.bottom - 6.dp.toPx())
+                    moveTo(fromEdge, from.top + 6.dp.toPx())
+                    lineTo(toEdge, toTop)
+                    lineTo(toEdge, toBottom)
+                    lineTo(fromEdge, from.bottom - 6.dp.toPx())
                     close()
                 }
                 drawPath(p, color.copy(alpha = 0.28f))
@@ -213,7 +223,7 @@ fun FeelingPicker(
             val kids = FeelingWheel.core[ci].children
             val mTops = g.middleTops(ci)
             val mH = g.barHeight(kids.size)
-            link(g.rect(0, coreTops[ci], g.barH), g.colLeft[1], mTops.first() + g.pad, mTops.last() + mH - g.pad, fill(ci, 0))
+            link(g.rect(0, coreTops[ci], g.barH), g.nearEdge(1), mTops.first() + g.pad, mTops.last() + mH - g.pad, fill(ci, 0))
             kids.forEachIndexed { j, m ->
                 bar(g.rect(1, mTops[j], mH), fill(ci, 1), m.name, bold = false,
                     dim = s.middle != null && s.middle != j, chosen = s.middle == j && s.outer == null)
@@ -221,7 +231,7 @@ fun FeelingPicker(
             val mi = s.middle ?: return@Canvas
             val oTops = g.outerTops(ci, mi)
             val oH = g.barHeight(2)
-            link(g.rect(1, mTops[mi], mH), g.colLeft[2], oTops.first() + g.pad, oTops.last() + oH - g.pad, fill(ci, 1))
+            link(g.rect(1, mTops[mi], mH), g.nearEdge(2), oTops.first() + g.pad, oTops.last() + oH - g.pad, fill(ci, 1))
             kids[mi].children.forEachIndexed { k, o ->
                 bar(g.rect(2, oTops[k], oH), fill(ci, 2), o.name, bold = false,
                     dim = s.outer != null && s.outer != k, chosen = s.outer == k)
@@ -230,8 +240,8 @@ fun FeelingPicker(
     }
 }
 
-/** A horizontal label, left-aligned in its bar, shrunk if it's too long. */
-private fun DrawScope.label(measurer: TextMeasurer, text: String, r: Rect, bold: Boolean, dim: Boolean) {
+/** A horizontal label, aligned to the bar's outer side, shrunk if it's too long. */
+private fun DrawScope.label(measurer: TextMeasurer, text: String, r: Rect, bold: Boolean, dim: Boolean, alignEnd: Boolean) {
     val base = TextStyle(
         fontFamily = Rounded,
         fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -243,5 +253,6 @@ private fun DrawScope.label(measurer: TextMeasurer, text: String, r: Rect, bold:
     var layout = measurer.measure(text, base)
     val scale = min(room / layout.size.width, (r.height - 2.dp.toPx()) / layout.size.height)
     if (scale < 1f) layout = measurer.measure(text, base.copy(fontSize = base.fontSize * scale.coerceAtLeast(0.6f)))
-    drawText(layout, topLeft = Offset(r.left + inset, r.center.y - layout.size.height / 2f))
+    val x = if (alignEnd) r.right - inset - layout.size.width else r.left + inset
+    drawText(layout, topLeft = Offset(x, r.center.y - layout.size.height / 2f))
 }

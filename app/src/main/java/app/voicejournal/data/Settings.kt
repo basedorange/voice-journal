@@ -129,6 +129,14 @@ class Settings(context: Context) {
     private val _checkInEnd = MutableStateFlow(prefs.getInt("checkInEnd", 21 * 60))
     val checkInEnd: StateFlow<Int> = _checkInEnd
     /** Minimum minutes between two prompts. */
+    /** Feelings menu starts on the right and opens leftward (right thumb). Off: mirrored for the left thumb. */
+    private val _rightHanded = MutableStateFlow(prefs.getBoolean("rightHanded", true))
+    val rightHanded: StateFlow<Boolean> = _rightHanded
+    fun setRightHanded(v: Boolean) {
+        prefs.edit().putBoolean("rightHanded", v).apply()
+        _rightHanded.value = v
+    }
+
     private val _checkInGap = MutableStateFlow(prefs.getInt("checkInGap", 75))
     val checkInGap: StateFlow<Int> = _checkInGap
     /** Epoch day paused ("not today"), or -1. */
