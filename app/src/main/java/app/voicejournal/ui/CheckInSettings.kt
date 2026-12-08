@@ -9,6 +9,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -133,6 +140,30 @@ fun CheckInSettingsPanel(app: JournalApp) {
             }
         }
     }
+    val rightHanded by s.rightHanded.collectAsStateWithLifecycle()
+    SectionLabel("Feelings menu", Modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp))
+    Row(
+        Modifier.fillMaxWidth().clip(CircleShape).background(c.surfaceContainer).padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(false to "Left hand", true to "Right hand").forEach { (value, label) ->
+            val sel = rightHanded == value
+            Box(
+                Modifier.weight(1f).clip(CircleShape)
+                    .background(if (sel) c.surfaceContainerLowest else Color.Transparent)
+                    .selectable(selected = sel, role = Role.RadioButton) { s.setRightHanded(value) }
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) c.primary else c.onSurfaceVariant)
+            }
+        }
+    }
+    Text(
+        if (rightHanded) "Core feelings start on the right and open to the left." else "Core feelings start on the left and open to the right.",
+        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 8.dp),
+    )
     Text(
         "Times change every day so the prompts don't fade into the background. " +
             "\"I'm busy\" is one tap the first time a day, two taps the second, then it's gone from the notification.",

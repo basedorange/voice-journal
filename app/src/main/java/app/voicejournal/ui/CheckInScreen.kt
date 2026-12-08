@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.JournalApp
 import app.voicejournal.checkin.CheckIns
 import app.voicejournal.data.CheckIn
@@ -94,6 +95,7 @@ fun CheckInScreen(app: JournalApp, promptId: Long?, onDone: () -> Unit) {
     LaunchedEffect(promptId) { if (promptId != null) skips = CheckIns.skipsToday(context) }
 
     val feeling = typed ?: path?.lastOrNull()
+    val rightHanded by app.settings.rightHanded.collectAsStateWithLifecycle()
     // Back from step two returns to the picker.
     BackHandler(enabled = feeling != null) { path = null; typed = null }
 
@@ -163,7 +165,7 @@ fun CheckInScreen(app: JournalApp, promptId: Long?, onDone: () -> Unit) {
                             Pill("Type a word instead", selected = false, onClick = { typing = true }, leading = Icons.Outlined.Keyboard)
                         }
                     }
-                    FeelingPicker(Modifier.fillMaxWidth().weight(1f)) { core, middle, outer ->
+                    FeelingPicker(Modifier.fillMaxWidth().weight(1f), rightHanded = rightHanded) { core, middle, outer ->
                         path = arrayListOf(core).apply { middle?.let(::add); outer?.let(::add) }
                         typed = null
                     }
