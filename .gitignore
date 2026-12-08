@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# Decrypted in CI only; the repo holds journal.jks.enc.
+app/keystore/journal.jks

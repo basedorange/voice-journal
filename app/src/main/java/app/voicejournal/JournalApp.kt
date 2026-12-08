@@ -1,0 +1,139 @@
+package app.voicejournal
+
+import android.app.Application
+import android.util.Log
+import app.voicejournal.audio.Recorder
+import app.voicejournal.data.Backup
+import app.voicejournal.data.JournalDb
+import app.voicejournal.data.Repository
+import app.voicejournal.data.Settings
+import app.voicejournal.data.TranscriptStatus
+import app.voicejournal.transcribe.Transcriber
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+
+class JournalApp : Application() {
+    /**
+     * Background work (saves, tags, transcription). A failure here is logged, not
+     * rethrown: an uncaught error would kill the process, and with it any recording
+     * in progress.
+     */
+    val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            CoroutineExceptionHandler { _, t -> Log.e("VoiceJournal", "Background task failed", t) }
+    )
+    lateinit var settings: Settings
+    lateinit var repo: Repository
+    lateinit var recorder: Recorder
+    lateinit var backup: Backup
+    lateinit var db: JournalDb
+
+    /**
+     * A check-in the app was asked to open (from a prompt, the icon shortcut, or
+     * a button). Null prompt id means a manual check-in. The UI clears it once shown.
+     */
+    val checkInRequest = MutableStateFlow<CheckInRequest?>(null)
+
+    /**
+     * App-lock state for this run of the app. Deliberately not saved anywhere:
+     * a fresh process always starts locked when the lock is on.
+     */
+    @Volatile var unlocked = false
+    /** When the app last left the screen (elapsedRealtime), 0 while visible. */
+    @Volatile var backgroundedAt = 0L
+
+    /** Live status text per entry id while transcribing (e.g. "Downloading speech model…"). */
+    private val _transcribeStatus = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val transcribeStatus: StateFlow<Map<Long, String>> = _transcribeStatus
+    private val transcribeLock = Mutex()
+
+    override fun onCreate() {
+        super.onCreate()
+        settings = Settings(this)
+        unlocked = !settings.lockOn.value
+        db = JournalDb.create(this)
+        repo = Repository(db, settings)
+        backup = Backup(this, db)
+        recorder = Recorder(this, scope)
+        // Re-arm the daily reminder in case the alarm was lost (e.g. force-stop).
+        app.voicejournal.reminder.Reminder.sync(this)
+        scope.launch { app.voicejournal.checkin.CheckIns.sync(this@JournalApp) }
+        // Resume transcriptions interrupted by the app closing.
+        val startedAt = System.currentTimeMillis()
+        scope.launch {
+            backup.cleanUpInterruptedRestore()
+            // Only files from before this launch: a newer one is being recorded right now.
+            repo.recoverOrphanedRecordings(File(filesDir, "audio"), olderThan = startedAt)
+            repo.unfinishedTranscripts().forEach { transcribe(it.id) }
+        }
+    }
+
+    /** Entry ids queued or running, so one entry is never transcribed (and appended) twice. */
+    private val queued = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
+
+    fun transcribe(id: Long) {
+        if (!queued.add(id)) return
+        scope.launch {
+            try {
+                // Show "waiting" straight away: another entry may hold the queue for minutes.
+                val e = repo.get(id)
+                if (e?.audioPath != null && e.transcriptStatus == TranscriptStatus.FAILED) {
+                    repo.setTranscriptStatus(id, TranscriptStatus.PENDING)
+                }
+                transcribeLock.withLock { runTranscription(id) }
+            } finally {
+                queued.remove(id)
+            }
+        }
+    }
+
+    /** Starts any transcriptions still waiting, e.g. after a restore. */
+    fun transcribePending() {
+        scope.launch { repo.unfinishedTranscripts().forEach { transcribe(it.id) } }
+    }
+
+    private suspend fun runTranscription(id: Long) {
+        val entry = repo.get(id) ?: return
+        if (entry.transcriptStatus == TranscriptStatus.DONE) return
+        val path = entry.audioPath ?: return
+        repo.setTranscriptStatus(id, TranscriptStatus.RUNNING)
+        setStatus(id, "Transcribing…")
+        try {
+            // A recognizer that never answers would hold the queue, and keep this
+            // entry's text locked, forever. Generous: two model downloads plus the audio.
+            val limit = 25 * 60_000L + 3 * entry.durationMs
+            val text = withTimeoutOrNull(limit) { Transcriber.transcribe(File(path)) { setStatus(id, it) } }
+            if (text == null) {
+                repo.setTranscriptStatus(id, TranscriptStatus.FAILED, "Transcription took too long and was stopped. Tap Try again.")
+            } else if (text.isBlank()) {
+                repo.setTranscriptStatus(id, TranscriptStatus.FAILED, "No speech was recognised in this recording.")
+            } else {
+                // Appends in one SQL statement, so text typed meanwhile is kept.
+                repo.appendTranscript(id, text)
+            }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            repo.setTranscriptStatus(id, TranscriptStatus.FAILED, t.message ?: t.javaClass.simpleName)
+        } finally {
+            _transcribeStatus.value = _transcribeStatus.value - id
+        }
+    }
+
+    private fun setStatus(id: Long, s: String) {
+        _transcribeStatus.value = _transcribeStatus.value + (id to s)
+    }
+}
+
+/** Open the check-in form. [promptId] is the random prompt it answers, if any. */
+data class CheckInRequest(val promptId: Long?)

@@ -1,0 +1,62 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Run number + 1000: keeps build numbers above the old private repo's, so
+      # Android installs these as updates.
+      - name: Build number
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # The signing key is committed only in encrypted form. Its passphrase is the
+      # KEYSTORE_PASSPHRASE repo secret, so only this repo's builds can sign
+      # updates that install over the app.
+      - name: Unlock signing key
+        env:
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
+        run: |
+          if [ -z "$KEYSTORE_PASSPHRASE" ]; then
+            echo "::error::Add the KEYSTORE_PASSPHRASE secret under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in app/keystore/journal.jks.enc -out app/keystore/journal.jks -pass env:KEYSTORE_PASSPHRASE
+      - name: Build
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Show Room schema
+        run: cat app/schemas/*/*.json || true
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk VoiceJournal.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceJournal
+          path: VoiceJournal.apk
+      - name: Publish as the "latest" release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest VoiceJournal.apk \
+            --title "Voice Journal build $BUILD_NUMBER" \
+            --notes "Built from ${{ github.sha }}. Open this page on your phone and tap VoiceJournal.apk to install." \
+            --target ${{ github.sha }}
