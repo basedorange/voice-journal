@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.JournalApp
+import app.voicejournal.review.WeeklyReview as Review
 import app.voicejournal.audio.RecStatus
 import kotlinx.coroutines.launch
 
@@ -178,7 +179,7 @@ fun JournalRoot(app: JournalApp, stack: SnapshotStateList<Screen>) {
         is Screen.Detail -> EntryScreen(app = app, id = current.id, onBack = { if (stack.last() == current) pop() })
         Screen.Settings -> SettingsScreen(app = app, onBack = { pop() })
         Screen.Mood -> MoodScreen(app = app, onBack = { pop() },
-            onReview = { push(Screen.WeeklyReview(app.voicejournal.review.WeeklyReview.defaultWeek().toEpochDay())) })
+            onReview = { push(Screen.WeeklyReview(Review.defaultWeek().toEpochDay())) })
         is Screen.CheckIn -> CheckInScreen(app = app, promptId = current.promptId, onDone = {
             if (stack.last() == current) pop()
             tab = 1
