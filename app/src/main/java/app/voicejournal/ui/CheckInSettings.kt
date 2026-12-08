@@ -95,6 +95,8 @@ fun CheckInSettingsPanel(app: JournalApp) {
                     Text(if (on) "$count a day between ${timeText(start)} and ${timeText(end)}" else "Off",
                         style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                 }
+                // Keeps wrapped subtitles clear of the switch.
+                Spacer(Modifier.size(16.dp))
                 Switch(checked = on, onCheckedChange = null)
             }
             if (on) {
@@ -124,6 +126,8 @@ fun CheckInSettingsPanel(app: JournalApp) {
                         Text("Pause for today", style = MaterialTheme.typography.titleMedium, color = c.primary)
                         Text("Back to normal tomorrow", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     }
+                    // Keeps wrapped subtitles clear of the switch.
+                    Spacer(Modifier.size(16.dp))
                     Switch(checked = pausedToday, onCheckedChange = null)
                 }
             }

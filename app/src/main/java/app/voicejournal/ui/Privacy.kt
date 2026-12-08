@@ -192,6 +192,8 @@ fun ToggleRow(
             Text(title, style = MaterialTheme.typography.titleMedium, color = c.primary)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
         }
+        // Keeps wrapped subtitles clear of the switch.
+        Spacer(Modifier.size(16.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
 }

@@ -83,6 +83,26 @@ class Settings(context: Context) {
         return if (n.isBlank()) "Journal Entry #$number" else "$n Journal Entry #$number"
     }
 
+    // Update notifications: on by default.
+
+    private val _updateNotifyOn = MutableStateFlow(prefs.getBoolean("updateNotifyOn", true))
+    val updateNotifyOn: StateFlow<Boolean> = _updateNotifyOn
+
+    fun setUpdateNotify(on: Boolean) {
+        prefs.edit().putBoolean("updateNotifyOn", on).apply()
+        _updateNotifyOn.value = on
+    }
+
+    /** Newest build already announced, so each build notifies once. */
+    var notifiedBuild: Int
+        get() = prefs.getInt("notifiedBuild", 0)
+        set(v) { prefs.edit().putInt("notifiedBuild", v).apply() }
+
+    /** When the app last checked for an update (ms), to space out checks on open. */
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("lastUpdateCheck", 0L)
+        set(v) { prefs.edit().putLong("lastUpdateCheck", v).apply() }
+
     // Weekly review: a Sunday notification summing up the week. On by default.
 
     private val _weeklyReviewOn = MutableStateFlow(prefs.getBoolean("weeklyReviewOn", true))

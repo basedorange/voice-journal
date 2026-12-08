@@ -16,6 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.lock.AppLock
 import app.voicejournal.review.WeeklyReview
 import app.voicejournal.widget.QuickWidget
+import app.voicejournal.update.UpdateNotifier
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import app.voicejournal.ui.JournalRoot
 import app.voicejournal.ui.JournalTheme
@@ -69,6 +71,11 @@ class MainActivity : FragmentActivity() {
                 intent.action = Intent.ACTION_MAIN
                 return
             }
+            UpdateNotifier.ACTION_OPEN_UPDATES -> {
+                app.settingsRequest.value = true
+                intent.action = Intent.ACTION_MAIN
+                return
+            }
             WeeklyReview.ACTION_OPEN -> {
                 val week = intent.getLongExtra(WeeklyReview.EXTRA_WEEK, WeeklyReview.defaultWeek().toEpochDay())
                 app.reviewRequest.value = LocalDate.ofEpochDay(week)
@@ -85,6 +92,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.scope.launch { UpdateNotifier.checkOnOpen(app) }
         if (app.settings.lockOn.value && app.backgroundedAt > 0 &&
             SystemClock.elapsedRealtime() - app.backgroundedAt > AppLock.RELOCK_AFTER_MS
         ) {

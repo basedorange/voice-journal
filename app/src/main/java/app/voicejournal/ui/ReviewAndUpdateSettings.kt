@@ -42,6 +42,8 @@ import app.voicejournal.JournalApp
 import app.voicejournal.review.WeeklyReview
 import app.voicejournal.update.UpdateState
 import app.voicejournal.update.Updater
+import app.voicejournal.update.UpdateNotifier
+import androidx.compose.material.icons.outlined.NotificationsNone
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -113,8 +115,15 @@ fun UpdatePanel(app: JournalApp) {
     val state by Updater.state.collectAsStateWithLifecycle()
     val busy = state is UpdateState.Checking || state is UpdateState.Downloading || state is UpdateState.Installing
 
+    val notifyOn by app.settings.updateNotifyOn.collectAsStateWithLifecycle()
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) { app.settings.setUpdateNotify(true); UpdateNotifier.sync(context) }
+        else Toast.makeText(context, "Allow notifications for Voice Journal to hear about updates.", Toast.LENGTH_LONG).show()
+    }
+
     SectionLabel("Updates", Modifier.padding(start = 6.dp, top = 26.dp, bottom = 10.dp))
     Panel(Modifier.fillMaxWidth()) {
+      Column {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = !busy) {
                 when (val s = state) {
@@ -146,5 +155,17 @@ fun UpdatePanel(app: JournalApp) {
                     color = if (state is UpdateState.Failed) c.error else c.onSurfaceVariant)
             }
         }
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = c.outlineVariant.copy(alpha = 0.5f))
+        ToggleRow(
+            icon = Icons.Outlined.NotificationsNone,
+            title = "Tell me about updates",
+            subtitle = if (notifyOn) "A notification when a new build is out" else "Off",
+            checked = notifyOn,
+        ) { on ->
+            val allowed = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (on && !allowed) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else { app.settings.setUpdateNotify(on); UpdateNotifier.sync(context) }
+        }
+      }
     }
 }
