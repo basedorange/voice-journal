@@ -132,8 +132,10 @@ fun SettingsScreen(app: JournalApp, onBack: () -> Unit) {
                 )
                 PrivacyAndReminderPanel(app)
                 CheckInSettingsPanel(app)
+                WeeklyReviewSettingsPanel(app)
                 SectionLabel("Backup", Modifier.padding(start = 6.dp, top = 26.dp, bottom = 10.dp))
                 BackupPanel(app)
+                UpdatePanel(app)
                 Spacer(Modifier.height(40.dp))
             }
         }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.JournalApp
+import app.voicejournal.review.WeeklyReview as Review
 import app.voicejournal.audio.RecStatus
 import kotlinx.coroutines.launch
 
@@ -42,6 +43,8 @@ sealed interface Screen {
     /** The check-in form; [promptId] is the random prompt it answers, null for a manual one. */
     data class CheckIn(val promptId: Long?) : Screen
     data object CheckInPatterns : Screen
+    /** The weekly review, opened at the week starting [monday] (an epoch day). */
+    data class WeeklyReview(val monday: Long) : Screen
 }
 
 /** Saves the back stack as plain strings, e.g. ["home", "detail:12"]. */
@@ -55,6 +58,7 @@ private val ScreenStackSaver = Saver<SnapshotStateList<Screen>, ArrayList<String
                 is Screen.Detail -> "detail:${it.id}"
                 is Screen.CheckIn -> "checkin:${it.promptId ?: ""}"
                 Screen.CheckInPatterns -> "patterns"
+                is Screen.WeeklyReview -> "review:${it.monday}"
                 Screen.Record -> null // shown from the recorder's state, not the stack
             }
         })
@@ -67,6 +71,7 @@ private val ScreenStackSaver = Saver<SnapshotStateList<Screen>, ArrayList<String
                 it == "mood" -> Screen.Mood
                 it == "patterns" -> Screen.CheckInPatterns
                 it.startsWith("checkin:") -> Screen.CheckIn(it.removePrefix("checkin:").toLongOrNull())
+                it.startsWith("review:") -> it.removePrefix("review:").toLongOrNull()?.let(Screen::WeeklyReview)
                 it.startsWith("detail:") -> it.removePrefix("detail:").toLongOrNull()?.let(Screen::Detail)
                 else -> null
             }
@@ -99,6 +104,15 @@ fun JournalRoot(app: JournalApp, stack: SnapshotStateList<Screen>) {
         push(Screen.CheckIn(r.promptId))
     }
 
+    // The weekly-review notification was tapped: open that week on top.
+    val review by app.reviewRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(review) {
+        val monday = review ?: return@LaunchedEffect
+        app.reviewRequest.value = null
+        stack.removeAll { it is Screen.WeeklyReview }
+        push(Screen.WeeklyReview(monday.toEpochDay()))
+    }
+
     val context = LocalContext.current
     val activity = context as? Activity
     val permissions = rememberLauncherForActivityResult(
@@ -122,6 +136,18 @@ fun JournalRoot(app: JournalApp, stack: SnapshotStateList<Screen>) {
         }
     }
 
+    fun startRecording() = permissions.launch(
+        arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+    )
+
+    // The widget's Record button: start straight away, unless a recording is already going.
+    val recordAsked by app.recordRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(recordAsked) {
+        if (!recordAsked) return@LaunchedEffect
+        app.recordRequest.value = false
+        if (app.recorder.state.value.status == RecStatus.IDLE) startRecording()
+    }
+
     // The recorder's state decides when the record screen shows, so it survives reopening the app.
     val current = if (rec.status != RecStatus.IDLE) Screen.Record else stack.last()
     BackHandler(enabled = stack.size > 1 && current != Screen.Record) { pop() }
@@ -129,11 +155,7 @@ fun JournalRoot(app: JournalApp, stack: SnapshotStateList<Screen>) {
     when (current) {
         Screen.Home -> HomeScreen(
             app = app,
-            onRecord = {
-                permissions.launch(
-                    arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-                )
-            },
+            onRecord = { startRecording() },
             onType = {
                 scope.launch {
                     val id = app.repo.createTypedEntry()
@@ -156,12 +178,14 @@ fun JournalRoot(app: JournalApp, stack: SnapshotStateList<Screen>) {
         // Delete and "entry is gone" can both ask to leave: only the first one pops.
         is Screen.Detail -> EntryScreen(app = app, id = current.id, onBack = { if (stack.last() == current) pop() })
         Screen.Settings -> SettingsScreen(app = app, onBack = { pop() })
-        Screen.Mood -> MoodScreen(app = app, onBack = { pop() })
+        Screen.Mood -> MoodScreen(app = app, onBack = { pop() },
+            onReview = { push(Screen.WeeklyReview(Review.defaultWeek().toEpochDay())) })
         is Screen.CheckIn -> CheckInScreen(app = app, promptId = current.promptId, onDone = {
             if (stack.last() == current) pop()
             tab = 1
         })
         Screen.CheckInPatterns -> CheckInPatternsScreen(app = app, onBack = { pop() })
+        is Screen.WeeklyReview -> WeeklyReviewScreen(app = app, start = current.monday, onBack = { pop() })
     }
 
     if (askName) {

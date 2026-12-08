@@ -83,6 +83,20 @@ class Settings(context: Context) {
         return if (n.isBlank()) "Journal Entry #$number" else "$n Journal Entry #$number"
     }
 
+    // Weekly review: a Sunday notification summing up the week. On by default.
+
+    private val _weeklyReviewOn = MutableStateFlow(prefs.getBoolean("weeklyReviewOn", true))
+    val weeklyReviewOn: StateFlow<Boolean> = _weeklyReviewOn
+    /** Minutes after midnight on Sunday. Default 7:00 PM. */
+    private val _weeklyReviewMinutes = MutableStateFlow(prefs.getInt("weeklyReviewMinutes", 19 * 60))
+    val weeklyReviewMinutes: StateFlow<Int> = _weeklyReviewMinutes
+
+    fun setWeeklyReview(on: Boolean, minutes: Int = _weeklyReviewMinutes.value) {
+        prefs.edit().putBoolean("weeklyReviewOn", on).putInt("weeklyReviewMinutes", minutes).apply()
+        _weeklyReviewOn.value = on
+        _weeklyReviewMinutes.value = minutes
+    }
+
     // Random check-ins
 
     private val _checkInsOn = MutableStateFlow(prefs.getBoolean("checkInsOn", false))

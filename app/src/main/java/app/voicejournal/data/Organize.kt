@@ -43,6 +43,11 @@ data class EntryTagName(
     @ColumnInfo(name = "name") val name: String,
 )
 
+data class TagCount(
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "count") val count: Int,
+)
+
 /** Average mood per calendar day (local time), for the mood chart. */
 data class DayMood(
     @ColumnInfo(name = "day") val day: String,
@@ -110,6 +115,15 @@ interface OrganizeDao {
 
     @Query("SELECT et.entryId AS entryId, t.name AS name FROM entry_tags et JOIN tags t ON t.id = et.tagId")
     fun observeAllEntryTags(): Flow<List<EntryTagName>>
+
+    /** How many entries in [from, to) carry each tag, most used first. */
+    @Query(
+        """SELECT t.name AS name, COUNT(*) AS count FROM entry_tags et
+           JOIN tags t ON t.id = et.tagId JOIN entries e ON e.id = et.entryId
+           WHERE e.createdAt >= :from AND e.createdAt < :to
+           GROUP BY t.name ORDER BY count DESC, t.name LIMIT :limit"""
+    )
+    suspend fun topTags(from: Long, to: Long, limit: Int): List<TagCount>
 
     // Backup
     @Query("SELECT * FROM folders")

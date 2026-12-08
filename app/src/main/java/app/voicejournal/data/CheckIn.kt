@@ -62,6 +62,9 @@ interface CheckInDao {
     @Query("SELECT COUNT(*) FROM check_ins WHERE createdAt = :createdAt")
     suspend fun countCreatedAt(createdAt: Long): Int
 
+    @Query("SELECT * FROM check_ins WHERE createdAt >= :from AND createdAt < :to ORDER BY createdAt")
+    suspend fun between(from: Long, to: Long): List<CheckIn>
+
     @Insert
     suspend fun insert(c: CheckIn): Long
 
@@ -88,6 +91,13 @@ interface CheckInDao {
      */
     @Query("SELECT COUNT(*) FROM check_in_prompts WHERE scheduledAt >= :from AND scheduledAt < :to")
     suspend fun countPlanned(from: Long, to: Long): Int
+
+    /** Prompts in [from, to) that reached the phone, and how many of those were answered. */
+    @Query("SELECT COUNT(*) FROM check_in_prompts WHERE scheduledAt >= :from AND scheduledAt < :to AND status != 'SCHEDULED'")
+    suspend fun countShown(from: Long, to: Long): Int
+
+    @Query("SELECT COUNT(*) FROM check_in_prompts WHERE scheduledAt >= :from AND scheduledAt < :to AND status = 'ANSWERED'")
+    suspend fun countAnswered(from: Long, to: Long): Int
 
     @Query("SELECT COUNT(*) FROM check_in_prompts WHERE scheduledAt >= :from AND scheduledAt < :to AND status = 'DECLINED'")
     suspend fun countDeclined(from: Long, to: Long): Int
