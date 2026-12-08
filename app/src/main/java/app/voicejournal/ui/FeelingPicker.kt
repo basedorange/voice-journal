@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.voicejournal.data.FeelingWheel
+import app.voicejournal.data.FeelingWords
 import kotlin.math.min
 
 /** The colour of a core feeling on the wheel, or null for a word not on it. */
@@ -48,7 +49,7 @@ private data class Sel(val core: Int? = null, val middle: Int? = null, val outer
 
 /**
  * Where the bars sit. Three columns left to right: the 7 core feelings, then the
- * chosen core's middle feelings, then the chosen middle's two outer ones. Core
+ * chosen core's middle feelings, then the chosen middle's outer ones. Core
  * bars sit at the bottom for thumb reach; each child column is a block centred
  * on its parent bar, kept on screen.
  */
@@ -75,12 +76,13 @@ private class CascadeGeom(private val w: Float, h: Float, d: Density, val mirror
         return List(n) { start + it * hh }
     }
     fun barHeight(n: Int) = min(bottom / n, maxBar)
+    fun outerCount(c: Int, m: Int) = FeelingWheel.core[c].children[m].children.size
 
     fun coreTops() = List(FeelingWheel.core.size) { top + it * barH }
     fun middleTops(c: Int) = block(FeelingWheel.core[c].children.size, coreTops()[c] + barH / 2)
     fun outerTops(c: Int, m: Int): List<Float> {
         val n = FeelingWheel.core[c].children.size
-        return block(2, middleTops(c)[m] + barHeight(n) / 2)
+        return block(outerCount(c, m), middleTops(c)[m] + barHeight(n) / 2)
     }
 
     /** Mirrored for right-handed use: core column on the right, columns opening leftward. */
@@ -111,7 +113,7 @@ private fun CascadeGeom.select(raw: Offset, s: Sel): Sel {
         else -> {
             val c = s.core ?: nearest(coreTops(), barH, p.y)
             val m = s.middle ?: nearest(middleTops(c), barHeight(FeelingWheel.core[c].children.size), p.y)
-            Sel(c, m, nearest(outerTops(c, m), barHeight(2), p.y))
+            Sel(c, m, nearest(outerTops(c, m), barHeight(outerCount(c, m)), p.y))
         }
     }
 }
@@ -125,8 +127,8 @@ private fun Sel.names(): List<String> {
 
 /**
  * One-thumb feeling picker that cascades left to right. Press on a core feeling,
- * slide right into its column of middle feelings, slide right again for the two
- * outer ones, and lift. Lifting in any column picks that level; sliding up off
+ * slide right into its column of middle feelings, slide right again for its
+ * outer ones, and lift. Resting the thumb on a bar shows what that feeling means. Lifting in any column picks that level; sliding up off
  * the core column cancels.
  */
 @Composable
@@ -137,6 +139,8 @@ fun FeelingPicker(
 ) {
     var sel by remember { mutableStateOf(Sel()) }
     var dragging by remember { mutableStateOf(false) }
+    /** The feeling whose meaning is showing: set when the thumb rests on a bar. */
+    var defining by remember { mutableStateOf<String?>(null) }
     val haptic = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val c = MaterialTheme.colorScheme
@@ -155,6 +159,19 @@ fun FeelingPicker(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         )
+        val meaning = defining?.let { FeelingWords.meanings[it] }
+        Text(
+            when {
+                meaning != null -> "$defining: $meaning"
+                dragging -> ""
+                else -> "Rest your thumb on a feeling to see what it means."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (meaning != null) c.secondary else c.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 2,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        )
         Canvas(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).pointerInput(rightHanded) {
                 awaitEachGesture {
@@ -165,18 +182,32 @@ fun FeelingPicker(
                     fun move(p: Offset) {
                         val next = geom.select(p, sel)
                         if (next != sel) {
+                            defining = null
                             if (next.core != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             sel = next
                         }
                     }
                     move(down.position)
+                    var restAt = down.position
+                    val slop = 10.dp.toPx()
                     while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        // Resting still for a moment shows what the feeling means.
+                        val event = withTimeoutOrNull(450L) { awaitPointerEvent() }
+                        if (event == null) {
+                            defining = sel.names().lastOrNull()
+                            continue
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
+                        if ((change.position - restAt).getDistance() > slop) {
+                            restAt = change.position
+                            defining = null
+                        }
                         move(change.position)
                         change.consume()
                     }
                     dragging = false
+                    defining = null
                     val picked = sel.names()
                     sel = Sel()
                     if (picked.isNotEmpty()) {
@@ -230,7 +261,7 @@ fun FeelingPicker(
             }
             val mi = s.middle ?: return@Canvas
             val oTops = g.outerTops(ci, mi)
-            val oH = g.barHeight(2)
+            val oH = g.barHeight(kids[mi].children.size)
             link(g.rect(1, mTops[mi], mH), g.nearEdge(2), oTops.first() + g.pad, oTops.last() + oH - g.pad, fill(ci, 1))
             kids[mi].children.forEachIndexed { k, o ->
                 bar(g.rect(2, oTops[k], oH), fill(ci, 2), o.name, bold = false,

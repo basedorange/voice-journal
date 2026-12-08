@@ -2,8 +2,9 @@ package app.voicejournal.data
 
 /**
  * The Feelings Wheel the app uses: 7 core feelings, each with its own middle ring
- * (4 to 9 feelings), and two outer feelings for every middle one. Transcribed
- * from the wheel image, in its clockwise order. Groups differ in size on purpose.
+ * (4 to 9 feelings), and 2 to 5 outer feelings for every middle one. Transcribed
+ * from the wheel image, in its clockwise order, plus everyday words the printed
+ * wheel lacks (calm, irritated, tense…) added at the end of the group they fit.
  */
 class Feeling(val name: String, val children: List<Feeling> = emptyList())
 
@@ -15,30 +16,30 @@ object FeelingWheel {
         Feeling("Happy", listOf(
             f("Optimistic", "Inspired", "Hopeful"),
             f("Trusting", "Intimate", "Sensitive"),
-            f("Peaceful", "Thankful", "Loving"),
+            f("Peaceful", "Thankful", "Loving", "Calm", "Relaxed"),
             f("Powerful", "Creative", "Courageous"),
             f("Accepted", "Valued", "Respected"),
             f("Proud", "Confident", "Successful"),
-            f("Interested", "Inquisitive", "Curious"),
-            f("Content", "Joyful", "Free"),
+            f("Interested", "Inquisitive", "Curious", "Focused"),
+            f("Content", "Joyful", "Free", "Satisfied"),
             f("Playful", "Cheeky", "Aroused"),
         )),
         Feeling("Surprised", listOf(
             f("Excited", "Energetic", "Eager"),
             f("Amazed", "Awe", "Astonished"),
-            f("Confused", "Perplexed", "Disillusioned"),
+            f("Confused", "Perplexed", "Disillusioned", "Unsure"),
             f("Startled", "Dismayed", "Shocked"),
         )),
         Feeling("Bad", listOf(
-            f("Tired", "Unfocussed", "Sleepy"),
-            f("Stressed", "Out of control", "Overwhelmed"),
+            f("Tired", "Unfocussed", "Sleepy", "Drained", "Burnt out"),
+            f("Stressed", "Out of control", "Overwhelmed", "Frazzled"),
             f("Busy", "Rushed", "Pressured"),
-            f("Bored", "Apathetic", "Indifferent"),
+            f("Bored", "Apathetic", "Indifferent", "Unmotivated"),
         )),
         Feeling("Fearful", listOf(
             f("Scared", "Helpless", "Frightened"),
-            f("Anxious", "Overwhelmed", "Worried"),
-            f("Insecure", "Inadequate", "Inferior"),
+            f("Anxious", "Overwhelmed", "Worried", "Tense", "Restless"),
+            f("Insecure", "Inadequate", "Inferior", "Self-conscious"),
             f("Weak", "Worthless", "Insignificant"),
             f("Rejected", "Excluded", "Persecuted"),
             f("Threatened", "Nervous", "Exposed"),
@@ -49,7 +50,7 @@ object FeelingWheel {
             f("Bitter", "Indignant", "Violated"),
             f("Mad", "Furious", "Jealous"),
             f("Aggressive", "Provoked", "Hostile"),
-            f("Frustrated", "Infuriated", "Annoyed"),
+            f("Frustrated", "Infuriated", "Annoyed", "Irritated", "Impatient"),
             f("Distant", "Withdrawn", "Numb"),
             f("Critical", "Skeptical", "Dismissive"),
         )),
@@ -61,11 +62,11 @@ object FeelingWheel {
         )),
         Feeling("Sad", listOf(
             f("Hurt", "Embarrassed", "Disappointed"),
-            f("Depressed", "Inferior", "Empty"),
+            f("Depressed", "Inferior", "Empty", "Hopeless"),
             f("Guilty", "Remorseful", "Ashamed"),
             f("Despair", "Powerless", "Grief"),
             f("Vulnerable", "Fragile", "Victimized"),
-            f("Lonely", "Abandoned", "Isolated"),
+            f("Lonely", "Abandoned", "Isolated", "Left out", "Nostalgic"),
         )),
     )
 

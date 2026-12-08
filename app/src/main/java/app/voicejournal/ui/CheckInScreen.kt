@@ -63,6 +63,7 @@ import app.voicejournal.checkin.CheckIns
 import app.voicejournal.data.CheckIn
 import app.voicejournal.data.CheckInSource
 import app.voicejournal.data.FeelingWheel
+import app.voicejournal.data.FeelingWords
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -159,6 +160,22 @@ fun CheckInScreen(app: JournalApp, promptId: Long?, onDone: () -> Unit) {
                                 shape = CircleShape, modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = ::useTyped, enabled = typingText.isNotBlank()) { Text("Use") }
+                        }
+                        // Wheel words that fit what's typed, so everyday words still land on the wheel.
+                        val ideas = remember(typingText) { FeelingWords.suggest(typingText) }
+                        if (ideas.isNotEmpty()) {
+                            FlowRow(
+                                Modifier.padding(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ideas.forEach { word ->
+                                    Pill(word, selected = false, onClick = { typingText = word; useTyped() })
+                                }
+                            }
+                            ideas.firstOrNull()?.let { FeelingWords.meanings[it] }?.let { m ->
+                                Text("${ideas.first()}: $m", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+                            }
                         }
                     } else {
                         Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
