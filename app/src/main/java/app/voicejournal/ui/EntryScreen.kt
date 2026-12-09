@@ -84,6 +84,7 @@ fun EntryScreen(app: JournalApp, id: Long, onBack: () -> Unit) {
     // The entry no longer exists (e.g. an empty one cleaned up while the app was away): leave.
     LaunchedEffect(loaded) { if (loaded != null && loaded?.entry == null) onBack() }
     val statuses by app.transcribeStatus.collectAsStateWithLifecycle()
+    val liveDrafts by app.liveDrafts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
     var confirmDelete by remember { mutableStateOf(false) }
@@ -211,9 +212,15 @@ fun EntryScreen(app: JournalApp, id: Long, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).padding(20.dp),
                         decorationBox = { inner ->
                             Box {
+                                val draft = liveDrafts[e.id]?.takeIf { transcribing }
                                 if ((text ?: e.text).isEmpty()) {
                                     Text(
-                                        if (e.audioPath != null) "The transcript will appear here." else "Write about today…",
+                                        when {
+                                            // Heard live while recording; replaced once the full pass lands.
+                                            draft != null -> draft
+                                            e.audioPath != null -> "The transcript will appear here."
+                                            else -> "Write about today…"
+                                        },
                                         style = ReadingStyle, color = c.onSurfaceVariant.copy(alpha = 0.7f),
                                     )
                                 }
