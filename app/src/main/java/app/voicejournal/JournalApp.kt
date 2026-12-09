@@ -37,6 +37,7 @@ class JournalApp : Application() {
     lateinit var recorder: Recorder
     lateinit var backup: Backup
     lateinit var db: JournalDb
+    lateinit var whisper: app.voicejournal.transcribe.Whisper
 
     /**
      * A check-in the app was asked to open (from a prompt, the icon shortcut, or
@@ -90,6 +91,9 @@ class JournalApp : Application() {
         repo = Repository(db, settings)
         backup = Backup(this, db)
         recorder = Recorder(this, scope)
+        whisper = app.voicejournal.transcribe.Whisper(this)
+        // Finish tracking a model download that was running when the app closed.
+        scope.launch { whisper.watch() }
         // Re-arm the daily reminder in case the alarm was lost (e.g. force-stop).
         app.voicejournal.reminder.Reminder.sync(this)
         app.voicejournal.review.WeeklyReview.sync(this)
@@ -139,7 +143,7 @@ class JournalApp : Application() {
             // A recognizer that never answers would hold the queue, and keep this
             // entry's text locked, forever. Generous: two model downloads plus the audio.
             val limit = 25 * 60_000L + 3 * entry.durationMs
-            val text = withTimeoutOrNull(limit) { Transcriber.transcribe(File(path)) { setStatus(id, it) } }
+            val text = withTimeoutOrNull(limit) { transcribeFile(File(path)) { setStatus(id, it) } }
             val live = _liveDrafts.value[id]
             if (text.isNullOrBlank() && !live.isNullOrBlank()) {
                 // The full pass found nothing usable; the live text beats an empty entry.
@@ -162,6 +166,21 @@ class JournalApp : Application() {
             _transcribeStatus.value = _transcribeStatus.value - id
             _liveDrafts.value = _liveDrafts.value - id
         }
+    }
+
+    /** Whisper when its model is downloaded (better), else Google's on-device recognizer. */
+    private suspend fun transcribeFile(audio: File, onStatus: (String) -> Unit): String {
+        if (whisper.isReady()) {
+            try {
+                val text = whisper.transcribe(audio, onStatus)
+                if (text.isNotBlank()) return text
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w("VoiceJournal", "Whisper failed; using the built-in recognizer", t)
+            }
+        }
+        return Transcriber.transcribe(audio, onStatus)
     }
 
     private fun setStatus(id: Long, s: String) {
