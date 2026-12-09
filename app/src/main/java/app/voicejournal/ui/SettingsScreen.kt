@@ -130,6 +130,7 @@ fun SettingsScreen(app: JournalApp, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                     modifier = Modifier.padding(start = 6.dp, top = 10.dp),
                 )
+                TranscriptionPanel(app)
                 PrivacyAndReminderPanel(app)
                 CheckInSettingsPanel(app)
                 WeeklyReviewSettingsPanel(app)

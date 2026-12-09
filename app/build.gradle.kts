@@ -17,6 +17,16 @@ android {
         // stay above the old repo's and install as updates).
         versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
         versionName = "0.1.${System.getenv("BUILD_NUMBER") ?: "0"}"
+        // The phone is a Pixel (arm64). One ABI keeps the native Whisper build small.
+        ndk { abiFilters += "arm64-v8a" }
+    }
+
+    // whisper.cpp for the optional "Better transcripts" model.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // Fixed key so every build installs as an update over the last one.
