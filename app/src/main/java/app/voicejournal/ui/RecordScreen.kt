@@ -12,6 +12,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import app.voicejournal.transcribe.LiveText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +66,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun RecordScreen(app: JournalApp, onSaved: (Long) -> Unit, onDiscarded: () -> Unit) {
     val state by app.recorder.state.collectAsStateWithLifecycle()
+    val live by app.recorder.live.text.collectAsStateWithLifecycle()
     var confirmDiscard by remember { mutableStateOf(false) }
     val recording = state.status == RecStatus.RECORDING
     val c = MaterialTheme.colorScheme
@@ -85,21 +96,23 @@ fun RecordScreen(app: JournalApp, onSaved: (Long) -> Unit, onDiscarded: () -> Un
             )
             Spacer(Modifier.height(8.dp))
             Text(formatDuration(state.elapsedMs), style = MaterialTheme.typography.displayLarge, color = c.primary)
-            Spacer(Modifier.height(44.dp))
+            Spacer(Modifier.height(24.dp))
 
-            Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(250.dp).scale(outer).clip(CircleShape).background(c.tertiary.copy(alpha = if (recording) 0.10f else 0.05f)))
-                Box(Modifier.size(184.dp).scale(inner).clip(CircleShape).background(c.tertiary.copy(alpha = if (recording) 0.22f else 0.10f)))
+            Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(190.dp).scale(outer).clip(CircleShape).background(c.tertiary.copy(alpha = if (recording) 0.10f else 0.05f)))
+                Box(Modifier.size(140.dp).scale(inner).clip(CircleShape).background(c.tertiary.copy(alpha = if (recording) 0.22f else 0.10f)))
                 Box(
-                    Modifier.size(122.dp).clip(CircleShape).background(if (recording) c.tertiary else c.surfaceContainerHighest),
+                    Modifier.size(96.dp).clip(CircleShape).background(if (recording) c.tertiary else c.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Mic, null, Modifier.size(44.dp),
+                    Icon(Icons.Outlined.Mic, null, Modifier.size(36.dp),
                         tint = if (recording) c.onTertiary else c.onSurfaceVariant)
                 }
             }
 
-            Spacer(Modifier.height(56.dp))
+            Spacer(Modifier.height(20.dp))
+            LiveTextPanel(live, Modifier.weight(1f, fill = false))
+            Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(Icons.Rounded.Close, "Discard", { confirmDiscard = true },
                     size = 60.dp, tint = c.onSurfaceVariant)
@@ -116,17 +129,16 @@ fun RecordScreen(app: JournalApp, onSaved: (Long) -> Unit, onDiscarded: () -> Un
                         if (result == null) onDiscarded() else app.scope.launch {
                             // App scope, not the screen's: this screen closes as soon as
                             // recording stops, which would cancel the save.
-                            val id = app.repo.createVoiceEntry(result.first, result.second)
-                            app.transcribe(id)
+                            val id = app.saveRecording(result)
                             withContext(Dispatchers.Main) { onSaved(id) }
                         }
                     },
                     size = 60.dp, iconSize = 26.dp,
                 )
             }
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
-                "Take your time. Pause whenever you like.\nTap ✓ to save.",
+                "Take your time. Pause whenever you like.\nTap ✓ to save. The final transcript is tidied after saving.",
                 style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center,
             )
         }
@@ -145,5 +157,40 @@ fun RecordScreen(app: JournalApp, onSaved: (Long) -> Unit, onDiscarded: () -> Un
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording") } },
         )
+    }
+}
+
+/**
+ * Words as they are heard. Settled words in full colour, the current guess
+ * dimmer. Scrolls to the newest words; the user can scroll back up.
+ */
+@Composable
+private fun LiveTextPanel(live: LiveText, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    LaunchedEffect(live.final, live.partial) { scroll.animateScrollTo(scroll.maxValue) }
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 96.dp, max = 220.dp)
+            .clip(RoundedCornerShape(20.dp)).background(c.surfaceContainerLow.copy(alpha = 0.7f))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        val text = buildAnnotatedString {
+            append(live.final)
+            if (live.partial.isNotBlank()) {
+                if (live.final.isNotBlank()) append(" ")
+                withStyle(SpanStyle(color = c.onSurfaceVariant.copy(alpha = 0.7f))) { append(live.partial) }
+            }
+        }
+        when {
+            text.isNotEmpty() -> Text(
+                text, style = MaterialTheme.typography.bodyLarge, color = c.onSurface,
+                modifier = Modifier.verticalScroll(scroll),
+            )
+            else -> Text(
+                live.note ?: "Your words will appear here as you speak.",
+                style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+            )
+        }
     }
 }

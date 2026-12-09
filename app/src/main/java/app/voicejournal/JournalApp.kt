@@ -66,6 +66,22 @@ class JournalApp : Application() {
     val transcribeStatus: StateFlow<Map<Long, String>> = _transcribeStatus
     private val transcribeLock = Mutex()
 
+    /**
+     * Text heard live while recording, per entry id, until the full pass over the
+     * file replaces it. Kept in memory only: if the app closes, the full pass
+     * still runs on the next launch.
+     */
+    private val _liveDrafts = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val liveDrafts: StateFlow<Map<Long, String>> = _liveDrafts
+
+    /** Saves a finished recording and starts its full transcription. */
+    suspend fun saveRecording(r: app.voicejournal.audio.Recording): Long {
+        val id = repo.createVoiceEntry(r.file, r.durationMs)
+        if (r.liveText.isNotBlank()) _liveDrafts.value = _liveDrafts.value + (id to r.liveText)
+        transcribe(id)
+        return id
+    }
+
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
@@ -124,7 +140,11 @@ class JournalApp : Application() {
             // entry's text locked, forever. Generous: two model downloads plus the audio.
             val limit = 25 * 60_000L + 3 * entry.durationMs
             val text = withTimeoutOrNull(limit) { Transcriber.transcribe(File(path)) { setStatus(id, it) } }
-            if (text == null) {
+            val live = _liveDrafts.value[id]
+            if (text.isNullOrBlank() && !live.isNullOrBlank()) {
+                // The full pass found nothing usable; the live text beats an empty entry.
+                repo.appendTranscript(id, live)
+            } else if (text == null) {
                 repo.setTranscriptStatus(id, TranscriptStatus.FAILED, "Transcription took too long and was stopped. Tap Try again.")
             } else if (text.isBlank()) {
                 repo.setTranscriptStatus(id, TranscriptStatus.FAILED, "No speech was recognised in this recording.")
@@ -135,9 +155,12 @@ class JournalApp : Application() {
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
-            repo.setTranscriptStatus(id, TranscriptStatus.FAILED, t.message ?: t.javaClass.simpleName)
+            val live = _liveDrafts.value[id]
+            if (!live.isNullOrBlank()) repo.appendTranscript(id, live)
+            else repo.setTranscriptStatus(id, TranscriptStatus.FAILED, t.message ?: t.javaClass.simpleName)
         } finally {
             _transcribeStatus.value = _transcribeStatus.value - id
+            _liveDrafts.value = _liveDrafts.value - id
         }
     }
 
