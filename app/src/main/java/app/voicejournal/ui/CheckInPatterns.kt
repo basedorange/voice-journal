@@ -31,6 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.JournalApp
 import app.voicejournal.data.CheckIn
@@ -113,32 +118,57 @@ fun CheckInPatternsScreen(app: JournalApp, onBack: () -> Unit) {
 
                 Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp)) {
                     SectionLabel("Most common feelings")
-                    Spacer(Modifier.height(12.dp))
-                    // Share of each core feeling, as one coloured bar.
+                    Spacer(Modifier.height(14.dp))
+                    // Share of each core feeling, as one segmented bar with a tidy legend grid below.
                     val cores = list.groupingBy { it.core ?: "Other" }.eachCount().entries.sortedByDescending { it.value }
-                    Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape)) {
+                    Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         cores.forEach { (core, n) ->
                             Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(feelingColor(core) ?: c.outlineVariant))
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(cores.joinToString("   ") { "${it.key} ${it.value}" }, style = MaterialTheme.typography.labelMedium,
-                        color = c.onSurfaceVariant)
                     Spacer(Modifier.height(14.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        cores.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rowItems.forEach { (core, n) ->
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(8.dp).clip(CircleShape).background(feelingColor(core) ?: c.outlineVariant))
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(core, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("$n", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.primary)
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    Box(Modifier.padding(vertical = 18.dp).fillMaxWidth().height(1.dp).background(c.outlineVariant.copy(alpha = 0.5f)))
+                    // Top feelings: name on the left, count and average intensity in aligned columns.
+                    val colLabel = MaterialTheme.typography.labelSmall
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                        Text("FEELING", style = colLabel, color = c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 20.dp))
+                        Text("TIMES", style = colLabel, color = c.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(48.dp))
+                        Text("AVG", style = colLabel, color = c.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(52.dp))
+                    }
+                    val nameStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp)
                     list.groupBy { it.feeling.lowercase() }.entries.sortedByDescending { it.value.size }.take(6).forEach { (word, items) ->
-                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(10.dp).height(10.dp).clip(CircleShape)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape)
                                 .background(feelingColor(items.first().core) ?: c.outlineVariant))
                             Spacer(Modifier.width(10.dp))
-                            Text(word.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium,
-                                color = c.primary, modifier = Modifier.weight(1f))
-                            Text("${items.size}×  ·  avg ${"%.1f".format(items.map { it.intensity }.average())}",
-                                style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                            Text(word.replaceFirstChar { it.uppercase() }, style = nameStyle, color = c.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("${items.size}×", style = MaterialTheme.typography.labelLarge, color = c.onSurface,
+                                textAlign = TextAlign.End, modifier = Modifier.width(48.dp))
+                            Text("%.1f".format(items.map { it.intensity }.average()), style = MaterialTheme.typography.labelLarge,
+                                color = c.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(52.dp))
                         }
                     }
                     val body = list.flatMap { it.body.split(",") }.map { it.trim() }.filter { it.isNotEmpty() && it != "none" }
                     if (body.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
                         Text("Felt most in: " + body.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
                             .take(3).joinToString(", ") { "${it.key} (${it.value})" },
                             style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
