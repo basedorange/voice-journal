@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.voicejournal.JournalApp
@@ -118,30 +117,20 @@ fun CheckInPatternsScreen(app: JournalApp, onBack: () -> Unit) {
 
                 Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp)) {
                     SectionLabel("Most common feelings")
-                    Spacer(Modifier.height(14.dp))
-                    // Share of each core feeling, as one segmented bar with a tidy legend grid below.
+                    Spacer(Modifier.height(10.dp))
+                    // One bar per core feeling, with its name right beside its colour (same style as the card above).
                     val cores = list.groupingBy { it.core ?: "Other" }.eachCount().entries.sortedByDescending { it.value }
-                    Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        cores.forEach { (core, n) ->
-                            Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(feelingColor(core) ?: c.outlineVariant))
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        cores.chunked(3).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                rowItems.forEach { (core, n) ->
-                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(8.dp).clip(CircleShape).background(feelingColor(core) ?: c.outlineVariant))
-                                        Spacer(Modifier.width(7.dp))
-                                        Text(core, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        Spacer(Modifier.width(5.dp))
-                                        Text("$n", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.primary)
-                                    }
-                                }
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    val top = cores.first().value.toFloat()
+                    cores.forEach { (core, n) ->
+                        Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(core, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(76.dp))
+                            Box(Modifier.weight(1f).height(14.dp).clip(CircleShape).background(c.surfaceContainer)) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth((n / top).coerceIn(0.04f, 1f))
+                                    .clip(CircleShape).background(feelingColor(core) ?: c.outlineVariant))
                             }
+                            Text("$n", style = MaterialTheme.typography.labelLarge, color = c.primary,
+                                textAlign = TextAlign.End, modifier = Modifier.width(32.dp))
                         }
                     }
                     Box(Modifier.padding(vertical = 18.dp).fillMaxWidth().height(1.dp).background(c.outlineVariant.copy(alpha = 0.5f)))
