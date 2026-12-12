@@ -71,6 +71,10 @@ interface CheckInDao {
     @Delete
     suspend fun delete(c: CheckIn)
 
+    /** Fixes the words of a saved check-in. Its time, intensity and prompt stay as they were. */
+    @Query("UPDATE check_ins SET feeling = :feeling, core = :core, middle = :middle, outer = :outer, body = :body, context = :context WHERE id = :id")
+    suspend fun updateText(id: Long, feeling: String, core: String?, middle: String?, outer: String?, body: String, context: String)
+
     // Prompts
 
     @Query("SELECT * FROM check_in_prompts ORDER BY scheduledAt")
