@@ -29,6 +29,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import app.voicejournal.data.FeelingWheel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -171,10 +177,31 @@ fun IntensityBadge(i: Int) {
 
 @Composable
 fun CheckInDetailDialog(app: JournalApp, ci: CheckIn, onDismiss: () -> Unit) {
+    // The row as last saved here, so a fix shows at once without reopening.
+    var shown by remember(ci.id) { mutableStateOf(ci) }
+    var editing by remember(ci.id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    if (editing) {
+        CheckInEditDialog(shown, onCancel = { editing = false }) { fixed ->
+            shown = fixed
+            editing = false
+            app.scope.launch {
+                app.db.checkIns().updateText(
+                    fixed.id, fixed.feeling, fixed.core, fixed.middle, fixed.outer, fixed.body, fixed.context,
+                )
+            }
+        }
+        return
+    }
+    val ci = shown
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(ci.feeling) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ci.feeling, Modifier.weight(1f))
+                TextButton(onClick = { editing = true }) { Text("Edit") }
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val path = listOfNotNull(ci.core, ci.middle, ci.outer)
@@ -192,6 +219,63 @@ fun CheckInDetailDialog(app: JournalApp, ci: CheckIn, onDismiss: () -> Unit) {
             }) { Text("Tap again to delete", color = MaterialTheme.colorScheme.error) }
             else TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
         },
+    )
+}
+
+/**
+ * Fix typos in a saved check-in: the context note, the body places, and a typed
+ * feeling word. A word picked from the wheel is already spelled right, so it stays.
+ * A typed word that now matches the wheel takes its place there.
+ */
+@Composable
+private fun CheckInEditDialog(ci: CheckIn, onCancel: () -> Unit, onSave: (CheckIn) -> Unit) {
+    val typedWord = ci.core == null
+    var feeling by remember(ci.id) { mutableStateOf(ci.feeling) }
+    var body by remember(ci.id) { mutableStateOf(ci.body) }
+    var note by remember(ci.id) { mutableStateOf(ci.context) }
+    val ok = feeling.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Edit check-in") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (typedWord) {
+                    OutlinedTextField(
+                        value = feeling, onValueChange = { feeling = it.take(40) },
+                        label = { Text("Feeling") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                OutlinedTextField(
+                    value = body, onValueChange = { body = it.take(200) },
+                    label = { Text("Body") }, placeholder = { Text("e.g. jaw, chest") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = note, onValueChange = { note = it.take(300) },
+                    label = { Text("Context") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                var fixed = ci.copy(
+                    body = body.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.joinToString(", "),
+                    context = note.trim(),
+                )
+                if (typedWord) {
+                    val w = feeling.trim()
+                    val found = FeelingWheel.locate(w)
+                    fixed = if (found != null) fixed.copy(
+                        feeling = found.third ?: found.second ?: found.first,
+                        core = found.first, middle = found.second, outer = found.third,
+                    ) else fixed.copy(feeling = w.replaceFirstChar { it.uppercase() })
+                }
+                onSave(fixed)
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
     )
 }
 
