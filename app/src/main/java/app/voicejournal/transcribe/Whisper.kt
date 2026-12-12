@@ -7,7 +7,9 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,6 +113,11 @@ class Whisper(private val context: Context) {
         _state.value = ModelState.Missing
     }
 
+    /** Whisper runs started for an entry that never ended (the app was killed mid-run). */
+    fun attempts(id: Long) = prefs.getInt("attempts_$id", 0)
+    fun countAttempt(id: Long) = prefs.edit(commit = true) { putInt("attempts_$id", attempts(id) + 1) }
+    fun clearAttempts(id: Long) = prefs.edit { remove("attempts_$id") }
+
     /**
      * Transcribes [audio] with Whisper. Throws if the model can't load or the
      * run fails, so the caller can fall back to the other engine.
@@ -118,7 +125,12 @@ class Whisper(private val context: Context) {
     suspend fun transcribe(audio: File, onStatus: (String) -> Unit): String = withContext(Dispatchers.Default) {
         check(loadLibrary()) { "Whisper isn't available in this build" }
         onStatus("Preparing audio…")
-        val pcm = decodeTo16kMono(audio)
+        val job = coroutineContext[Job]
+        var shown = -1
+        val pcm = decodeTo16kMono(audio, keepGoing = { job?.isActive != false }) { p ->
+            if (p / 5 != shown / 5) { shown = p; onStatus("Preparing audio… $p%") }
+        }
+        if (job?.isActive == false) throw CancellationException("Stopped while preparing audio")
         check(pcm.isNotEmpty()) { "The recording has no audio" }
         onStatus("Transcribing…")
         val ctx = nativeInit(modelFile.absolutePath)
@@ -181,8 +193,16 @@ class Whisper(private val context: Context) {
             return s.replace(noise, " ").replace(Regex("\\s+"), " ").trim()
         }
 
-        /** Decodes any audio file Android can read to 16 kHz mono float samples. */
-        fun decodeTo16kMono(file: File): FloatArray {
+        /**
+         * Decodes any audio file Android can read to 16 kHz mono float samples.
+         * Stops early (returning what it has) when [keepGoing] turns false, or if
+         * the decoder goes quiet for a few seconds instead of signalling the end.
+         */
+        fun decodeTo16kMono(
+            file: File,
+            keepGoing: () -> Boolean = { true },
+            onProgress: (Int) -> Unit = {},
+        ): FloatArray {
             val ex = MediaExtractor()
             ex.setDataSource(file.absolutePath)
             val track = (0 until ex.trackCount).firstOrNull {
@@ -195,11 +215,13 @@ class Whisper(private val context: Context) {
             codec.start()
             var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val durationUs = if (fmt.containsKey(MediaFormat.KEY_DURATION)) fmt.getLong(MediaFormat.KEY_DURATION) else 0L
             val out = FloatList()
             val info = MediaCodec.BufferInfo()
             var inputDone = false
+            var idle = 0
             try {
-                while (true) {
+                while (keepGoing()) {
                     if (!inputDone) {
                         val i = codec.dequeueInputBuffer(10_000)
                         if (i >= 0) {
@@ -209,16 +231,22 @@ class Whisper(private val context: Context) {
                                 codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 inputDone = true
                             } else {
-                                codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
+                                val t = ex.sampleTime
+                                codec.queueInputBuffer(i, 0, n, t, 0)
                                 ex.advance()
+                                if (durationUs > 0) onProgress((t * 100 / durationUs).toInt().coerceIn(0, 99))
                             }
                         }
                     }
                     val o = codec.dequeueOutputBuffer(info, 10_000)
-                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (o == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) {
+                        // All input is in; some decoders never flag the last buffer. ~3 s of nothing means done.
+                        if (++idle > 300) break
+                    } else if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         rate = codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channels = codec.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                     } else if (o >= 0) {
+                        idle = 0
                         val buf = codec.getOutputBuffer(o)!!.order(ByteOrder.LITTLE_ENDIAN)
                         buf.position(info.offset)
                         buf.limit(info.offset + info.size)

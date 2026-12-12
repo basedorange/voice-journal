@@ -93,6 +93,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         app.scope.launch { UpdateNotifier.checkOnOpen(app) }
+        app.keepTranscribing()
         if (app.settings.lockOn.value && app.backgroundedAt > 0 &&
             SystemClock.elapsedRealtime() - app.backgroundedAt > AppLock.RELOCK_AFTER_MS
         ) {

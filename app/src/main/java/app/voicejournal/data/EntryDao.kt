@@ -21,7 +21,7 @@ interface EntryDao {
     @Query("SELECT COALESCE(MAX(number), 0) FROM entries")
     suspend fun maxNumber(): Int
 
-    @Query("SELECT * FROM entries WHERE transcriptStatus IN ('PENDING', 'RUNNING')")
+    @Query("SELECT * FROM entries WHERE transcriptStatus IN ('PENDING', 'RUNNING') ORDER BY id")
     suspend fun unfinishedTranscripts(): List<Entry>
 
     @Query("SELECT audioPath FROM entries WHERE audioPath IS NOT NULL")
