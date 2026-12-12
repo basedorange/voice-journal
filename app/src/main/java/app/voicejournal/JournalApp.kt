@@ -9,6 +9,7 @@ import app.voicejournal.data.Repository
 import app.voicejournal.data.Settings
 import app.voicejournal.data.TranscriptStatus
 import app.voicejournal.transcribe.Transcriber
+import app.voicejournal.transcribe.TranscriptionService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,6 +69,15 @@ class JournalApp : Application() {
     val transcribeStatus: StateFlow<Map<Long, String>> = _transcribeStatus
     private val transcribeLock = Mutex()
 
+    /** Entries queued or running. While above zero, TranscriptionService keeps the app alive. */
+    private val _transcribeQueue = MutableStateFlow(0)
+    val transcribeQueue: StateFlow<Int> = _transcribeQueue
+
+    /** Called when the app comes to the screen: Android may have refused the service while in the background. */
+    fun keepTranscribing() {
+        if (_transcribeQueue.value > 0) TranscriptionService.start(this)
+    }
+
     /**
      * Text heard live while recording, per entry id, until the full pass over the
      * file replaces it. Kept in memory only: if the app closes, the full pass
@@ -114,6 +125,8 @@ class JournalApp : Application() {
 
     fun transcribe(id: Long) {
         if (!queued.add(id)) return
+        _transcribeQueue.update { it + 1 }
+        TranscriptionService.start(this)
         scope.launch {
             try {
                 // Show "waiting" straight away: another entry may hold the queue for minutes.
@@ -124,6 +137,7 @@ class JournalApp : Application() {
                 transcribeLock.withLock { runTranscription(id) }
             } finally {
                 queued.remove(id)
+                _transcribeQueue.update { it - 1 }
             }
         }
     }
@@ -143,7 +157,7 @@ class JournalApp : Application() {
             // A recognizer that never answers would hold the queue, and keep this
             // entry's text locked, forever. Generous: two model downloads plus the audio.
             val limit = 25 * 60_000L + 3 * entry.durationMs
-            val text = withTimeoutOrNull(limit) { transcribeFile(File(path)) { setStatus(id, it) } }
+            val text = withTimeoutOrNull(limit) { transcribeFile(id, File(path)) { setStatus(id, it) } }
             val live = _liveDrafts.value[id]
             if (text.isNullOrBlank() && !live.isNullOrBlank()) {
                 // The full pass found nothing usable; the live text beats an empty entry.
@@ -163,14 +177,18 @@ class JournalApp : Application() {
             if (!live.isNullOrBlank()) repo.appendTranscript(id, live)
             else repo.setTranscriptStatus(id, TranscriptStatus.FAILED, t.message ?: t.javaClass.simpleName)
         } finally {
-            _transcribeStatus.value = _transcribeStatus.value - id
-            _liveDrafts.value = _liveDrafts.value - id
+            _transcribeStatus.update { it - id }
+            _liveDrafts.update { it - id }
         }
     }
 
     /** Whisper when its model is downloaded (better), else Google's on-device recognizer. */
-    private suspend fun transcribeFile(audio: File, onStatus: (String) -> Unit): String {
-        if (whisper.isReady()) {
+    private suspend fun transcribeFile(id: Long, audio: File, onStatus: (String) -> Unit): String {
+        // An entry whose Whisper pass was cut off twice (the app was killed, or
+        // whisper crashed it) goes to the built-in recognizer, so it can't block
+        // every later entry.
+        if (whisper.isReady() && whisper.attempts(id) < MAX_WHISPER_ATTEMPTS) {
+            whisper.countAttempt(id)
             try {
                 val text = whisper.transcribe(audio, onStatus)
                 if (text.isNotBlank()) return text
@@ -178,13 +196,19 @@ class JournalApp : Application() {
                 throw c
             } catch (t: Throwable) {
                 Log.w("VoiceJournal", "Whisper failed; using the built-in recognizer", t)
+            } finally {
+                whisper.clearAttempts(id)
             }
         }
         return Transcriber.transcribe(audio, onStatus)
     }
 
     private fun setStatus(id: Long, s: String) {
-        _transcribeStatus.value = _transcribeStatus.value + (id to s)
+        _transcribeStatus.update { it + (id to s) }
+    }
+
+    private companion object {
+        const val MAX_WHISPER_ATTEMPTS = 2
     }
 }
 
