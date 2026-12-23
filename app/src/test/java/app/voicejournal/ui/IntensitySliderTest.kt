@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -31,9 +32,10 @@ class IntensitySliderTest {
         Box(Modifier.width(360.dp)) { IntensitySlider(intensity) { intensity = it } }
     }
 
+    private fun slider() = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+
     private fun tapAt(fraction: Float) {
-        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-            .performTouchInput { click(percentOffset(fraction, 0.5f)) }
+        slider().performTouchInput { click(percentOffset(fraction, 0.5f)) }
         rule.waitForIdle()
     }
 
@@ -55,15 +57,28 @@ class IntensitySliderTest {
         assertEquals(2, intensity)
     }
 
-    @Test fun `10 can be the first pick`() {
+    /** Every number, first tap on an unset slider. The map shows which ones miss. */
+    @Test fun `every number can be the first pick`() {
         show()
-        tapAt(0.98f)
-        assertEquals(10, intensity)
+        val fractions = listOf(0.005f, 0.01f, 0.02f, 0.03f, 0.04f, 0.05f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f,
+            0.6f, 0.7f, 0.8f, 0.9f, 0.95f, 0.96f, 0.97f, 0.98f, 0.99f)
+        val got = fractions.associateWith { f ->
+            intensity = -1
+            rule.waitForIdle()
+            tapAt(f)
+            intensity
+        }
+        val bounds = slider().fetchSemanticsNode().let { "${it.boundsInRoot} touch ${it.touchBoundsInRoot}" }
+        assertEquals("$bounds $got", fractions.associateWith { Math.round(it * 10) }, got)
     }
 
-    @Test fun `0 can be the first pick`() {
+    @Test fun `dragging reaches both ends`() {
         show()
-        tapAt(0.02f)
+        slider().performTouchInput { swipe(percentOffset(0.5f, 0.5f), percentOffset(0.99f, 0.5f)) }
+        rule.waitForIdle()
+        assertEquals(10, intensity)
+        slider().performTouchInput { swipe(percentOffset(0.98f, 0.5f), percentOffset(0.01f, 0.5f)) }
+        rule.waitForIdle()
         assertEquals(0, intensity)
     }
 }
