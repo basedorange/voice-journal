@@ -40,6 +40,8 @@ jobs:
           fi
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
             -in app/keystore/journal.jks.enc -out app/keystore/journal.jks -pass env:KEYSTORE_PASSPHRASE
+      - name: Test
+        run: ./gradlew --no-daemon testDebugUnitTest
       - name: Build
         run: ./gradlew --no-daemon assembleRelease
       - name: Show Room schema
