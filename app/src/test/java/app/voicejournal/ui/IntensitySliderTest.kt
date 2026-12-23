@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], qualifiers = "w411dp-h914dp", application = Application::class)
 class IntensitySliderTest {
     @get:Rule val rule = createComposeRule()
 
@@ -47,11 +47,23 @@ class IntensitySliderTest {
 
     @Test fun `other first picks keep their own value`() {
         show()
-        tapAt(0.99f)
-        assertEquals(10, intensity)
+        tapAt(0.8f)
+        assertEquals(8, intensity)
         tapAt(0.5f)
         assertEquals(5, intensity)
-        tapAt(0.01f)
+        tapAt(0.2f)
+        assertEquals(2, intensity)
+    }
+
+    @Test fun `10 can be the first pick`() {
+        show()
+        tapAt(0.98f)
+        assertEquals(10, intensity)
+    }
+
+    @Test fun `0 can be the first pick`() {
+        show()
+        tapAt(0.02f)
         assertEquals(0, intensity)
     }
 }
