@@ -267,7 +267,7 @@ fun IntensitySlider(value: Int, onChange: (Int) -> Unit) {
     val set = value >= 0
     // While unset, the thumb rests at 5. Slider stays silent when a touch doesn't
     // move it, so picking 5 first is only caught when the touch ends.
-    var thumb by remember { mutableIntStateOf(if (set) value else 5) }
+    var thumb by remember(value) { mutableIntStateOf(if (set) value else 5) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (set) "$value" else "–",
