@@ -80,11 +80,12 @@ class IntensitySliderTest {
         assertEquals(picks, picks.map { tap(it); intensity })
     }
 
+    /** The thumb trails the finger by the touch slop, so these run on past the end. */
     @Test fun `dragging reaches both ends`() {
         show()
-        drag(5, 10)
+        drag(5, 11)
         assertEquals(10, intensity)
-        drag(10, 0)
+        drag(10, -1)
         assertEquals(0, intensity)
     }
 }
