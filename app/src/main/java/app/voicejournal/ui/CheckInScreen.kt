@@ -265,6 +265,9 @@ private fun FeelingSummary(feeling: String, path: List<String>?, onChange: () ->
 fun IntensitySlider(value: Int, onChange: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val set = value >= 0
+    // While unset, the thumb rests at 5. Slider stays silent when a touch doesn't
+    // move it, so picking 5 first is only caught when the touch ends.
+    var thumb by remember(value) { mutableIntStateOf(if (set) value else 5) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (set) "$value" else "–",
@@ -275,7 +278,8 @@ fun IntensitySlider(value: Int, onChange: (Int) -> Unit) {
         Column(Modifier.weight(1f)) {
             Slider(
                 value = if (set) value.toFloat() else 5f,
-                onValueChange = { onChange(Math.round(it)) },
+                onValueChange = { thumb = Math.round(it); onChange(thumb) },
+                onValueChangeFinished = { onChange(thumb) },
                 valueRange = 0f..10f, steps = 9,
                 colors = SliderDefaults.colors(
                     thumbColor = if (set) intensityColor(value) else c.outline,
